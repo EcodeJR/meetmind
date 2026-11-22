@@ -59,7 +59,7 @@ export default function MeetingsPage() {
       const params = new URLSearchParams({
         page: String(page),
         limit: '10',
-        ...(searchEmail && { userId: searchEmail }),
+        ...(searchEmail && { search: searchEmail }),
         ...(statusFilter !== 'All' && { status: statusFilter.toLowerCase() }),
         ...(dateFrom && { dateFrom }),
         ...(dateTo && { dateTo }),
@@ -73,8 +73,10 @@ export default function MeetingsPage() {
         setTotal(data.total || 0);
       } else throw new Error();
     } catch {
-      setMeetings(MOCK_MEETINGS);
-      setTotal(2847);
+      // Meeting controls are destructive, so do not fall back to fictional data.
+      setMeetings([]);
+      setTotal(0);
+      showToast('Could not load meetings. Check the admin API connection.', 'error');
     } finally {
       setLoading(false);
     }

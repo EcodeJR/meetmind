@@ -36,3 +36,13 @@ export const webhookRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+// Public forms do not require a user session, so give them a tighter limit
+// than the general API limit to reduce spam and database abuse.
+export const publicFormRateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 12,
+  message: { error: 'Too many submissions. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

@@ -364,9 +364,9 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
     try {
       uploadResult = await uploadAudioToCloudinary(localPath);
       cloudinaryPublicId = uploadResult.publicId;
-      console.log(`[DEBUGGER] Cloudinary upload SUCCESS. URL: ${uploadResult.url}`);
+      console.log('[DEBUGGER] Cloudinary upload succeeded');
     } catch (uploadError) {
-      console.error(`[DEBUGGER] Cloudinary upload FAILED:`, uploadError);
+      console.error('[DEBUGGER] Cloudinary upload failed:', uploadError instanceof Error ? uploadError.message : 'Unknown error');
       if (localPath && fs.existsSync(localPath)) {
         fs.unlinkSync(localPath);
       }
@@ -587,7 +587,6 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
         console.error(`[DEBUGGER] BACKGROUND: Processing failed for ${processingMeeting._id}:`);
         console.error(`[DEBUGGER] BACKGROUND: Error message:`, bgError.message || bgError);
         console.error(`[DEBUGGER] BACKGROUND: Error stack:`, bgError.stack);
-        console.error(`[DEBUGGER] BACKGROUND: Full error object:`, JSON.stringify(bgError, null, 2));
 
         processingMeeting.status = 'failed';
         processingMeeting.processingError = String(bgError.message || bgError);
@@ -614,7 +613,7 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
     // Kept only as a temporary emergency fallback while deployments roll out the durable worker.
     if (process.env.ENABLE_LEGACY_PROCESSOR !== 'true') return;
   } catch (error: any) {
-    console.error(`[DEBUGGER] FATAL ERROR in processMeeting:`, error);
+    console.error('[DEBUGGER] FATAL ERROR in processMeeting:', error instanceof Error ? error.message : 'Unknown error');
     logger.error({ error, clerkId }, 'Error processing meeting');
 
     const user = await User.findOne({ clerkId }).catch(() => null);
@@ -971,7 +970,7 @@ export const retryMeetingTranscription = async (req: AuthRequest, res: Response)
       }
 
       try {
-        console.log(`[RETRY] Retrying transcription for meeting ${meeting._id} using URL: ${meeting.audioUrl}`);
+        console.log(`[RETRY] Retrying transcription for meeting ${meeting._id}`);
 
         // ============================================
         // transcribeInChunks sends Cloudinary URL

@@ -20,8 +20,10 @@ export async function middleware(request: NextRequest) {
     try {
       // Use jose for edge-compatible token verification
       const secret = new TextEncoder().encode(JWT_SECRET);
-      await jose.jwtVerify(token, secret);
-      isAuthenticated = true;
+      const { payload } = await jose.jwtVerify(token, secret);
+      // A valid token is not sufficient: only the explicit admin session token
+      // may open dashboard pages.
+      isAuthenticated = payload.role === 'admin' && typeof payload.email === 'string' && payload.email.length > 0;
     } catch (err) {
       console.warn('Invalid JWT token in middleware:', err);
       // Token is invalid or expired

@@ -3,8 +3,19 @@ import { Contact } from '../models/Contact';
 import { Waitlist } from '../models/Waitlist';
 import { logger } from '../utils/logger';
 import { sendWelcomeEmail } from '../services/emailService';
+import { timingSafeEqual } from 'crypto';
+import { z } from 'zod';
+import { validateRequest } from '../middleware/validateRequest';
+import { publicFormRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
+
+const isMatchingSecret = (provided: unknown, expected: string | undefined): boolean => {
+  if (typeof provided !== 'string' || !expected) return false;
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(expected);
+  return providedBuffer.length === expectedBuffer.length && timingSafeEqual(providedBuffer, expectedBuffer);
+};
 
 // POST /api/webhook/new-user
 // Internal webhook used by admin backend to trigger welcome emails after a user is created.
@@ -13,7 +24,7 @@ router.post('/webhook/new-user', async (req, res): Promise<void> => {
     const webhookSecret = process.env.WEBHOOK_SECRET;
     const providedSecret = req.headers['x-webhook-secret'];
 
-    if (!webhookSecret || providedSecret !== webhookSecret) {
+    if (!isMatchingSecret(providedSecret, webhookSecret)) {
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
@@ -36,7 +47,12 @@ router.post('/webhook/new-user', async (req, res): Promise<void> => {
 });
 
 // POST /api/contact
-router.post('/contact', async (req, res): Promise<void> => {
+router.post('/contact', publicFormRateLimiter, validateRequest(z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().email().max(254),
+  subject: z.string().trim().max(200).optional().default(''),
+  message: z.string().trim().min(1).max(5000),
+})), async (req, res): Promise<void> => {
   try {
     const { name, email, subject, message } = req.body;
     if (!name || !email || !message) {
@@ -58,9 +74,13 @@ router.post('/contact', async (req, res): Promise<void> => {
 });
 
 // POST /api/waitlist
-router.post('/waitlist', async (req, res): Promise<void> => {
+router.post('/waitlist', publicFormRateLimiter, validateRequest(z.object({
+  email: z.string().trim().email().max(254),
+  platform: z.enum(['ios', 'android', 'web']).optional().default('ios'),
+})), async (req, res): Promise<void> => {
   try {
-    const { email, platform } = req.body;
+    const { platform } = req.body;
+    const email = String(req.body.email).toLowerCase();
     if (!email) {
       res.status(400).json({ error: 'Email is required' });
       return;

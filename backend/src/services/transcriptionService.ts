@@ -85,7 +85,7 @@ const retryTranscriptionOnce = async <T>(
  * Helper: Download audio from URL as buffer
  */
 const downloadAudioBuffer = async (url: string): Promise<Buffer> => {
-  console.log(`[DEBUGGER] Downloading audio buffer from URL: ${url}`);
+  console.log('[DEBUGGER] Downloading audio buffer');
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Failed to download: ${response.statusText}`);
   const arrayBuffer = await (response as any).arrayBuffer();
@@ -315,7 +315,7 @@ export const transcribeInChunks = async (
   source: string,
   language = 'en'
 ): Promise<string> => {
-  console.log(`[CHUNKER] Starting chunked transcription for: ${source.substring(0, 80)}...`);
+  console.log('[CHUNKER] Starting chunked transcription');
 
   // Download to temp file if URL so we can check file size
   const tempFilePath = await writeAudioBufferToTempFile(source);
@@ -436,7 +436,7 @@ export const diarizeRecording = async (audioUrl: string, rawTranscript: string):
  * Use transcribeInChunks for large files instead.
  */
 const transcribeWithGroq = async (source: string, language?: string): Promise<string> => {
-  console.log(`[DEBUGGER] Groq Transcription Fallback: Starting with source: ${source}`);
+  console.log('[DEBUGGER] Groq transcription fallback started');
 
   const tempFilePath = await writeAudioBufferToTempFile(source);
   const opts: any = {
@@ -465,7 +465,7 @@ const transcribeWithGroq = async (source: string, language?: string): Promise<st
  * PHASE 3: Gemini 2.5 Flash (Last Resort)
  */
 const transcribeWithGemini = async (source: string, language?: string): Promise<string> => {
-  console.log(`[DEBUGGER] Gemini Transcription Fallback: Processing ${source}`);
+  console.log('[DEBUGGER] Gemini transcription fallback started');
   const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
 
   const audioBuffer = source.startsWith('http')
@@ -497,7 +497,7 @@ const transcribeWithGemini = async (source: string, language?: string): Promise<
  * PHASE 1: OpenAI Whisper (Last Resort)
  */
 const transcribeWithWhisper = async (source: string, language?: string): Promise<string> => {
-  console.log(`[DEBUGGER] Whisper Transcription: Starting with source: ${source}`);
+  console.log('[DEBUGGER] Whisper transcription fallback started');
   const tempFilePath = await writeAudioBufferToTempFile(source);
   try {
     const opts: any = {
@@ -535,8 +535,7 @@ export const transcribeAudio = async (source: string, language?: string): Promis
     console.log(
       `[DEBUGGER] Groq Fallback failed, attempting Gemini... (${error.message})`
     );
-    console.error(`[DEBUGGER] Groq error details:`, error);
-    console.error(`[DEBUGGER] Source was:`, source);
+    console.error('[DEBUGGER] Groq fallback failed:', error instanceof Error ? error.message : 'Unknown error');
   }
 
   // 2. Try Gemini
@@ -546,7 +545,6 @@ export const transcribeAudio = async (source: string, language?: string): Promis
   } catch (error: any) {
     console.error(`[DEBUGGER] FATAL: Gemini also failed.`);
     console.error(`[DEBUGGER] Gemini error details:`, error.message);
-    console.error(`[DEBUGGER] Source was:`, source);
   }
 
   // 3. OpenAI Whisper as last resort
@@ -557,8 +555,7 @@ export const transcribeAudio = async (source: string, language?: string): Promis
     console.log(
       `[DEBUGGER] OpenAI Whisper failed. (${error.message})`
     );
-    console.error(`[DEBUGGER] OpenAI error details:`, error);
-    console.error(`[DEBUGGER] Source was:`, source);
+    console.error('[DEBUGGER] OpenAI fallback failed:', error instanceof Error ? error.message : 'Unknown error');
     throw new Error(
       `Transcription pipeline exhausted all providers: ${error.message}`
     );

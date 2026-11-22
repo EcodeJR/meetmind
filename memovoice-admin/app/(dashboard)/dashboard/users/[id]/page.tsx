@@ -54,6 +54,7 @@ export default function UserDetailPage() {
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+  const [loadError, setLoadError] = useState('');
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
@@ -72,8 +73,11 @@ export default function UserDetailPage() {
           setMeetings(data.meetings || []);
         } else throw new Error();
       } catch {
-        setUser(MOCK_USER);
-        setMeetings(MOCK_MEETINGS);
+        // Showing a made-up account here could lead an administrator to make a
+        // decision based on false information.
+        setUser(null);
+        setMeetings([]);
+        setLoadError('Could not load this user. Check the admin API connection and try again.');
       } finally {
         setLoading(false);
       }
@@ -190,7 +194,17 @@ export default function UserDetailPage() {
     );
   }
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div className="space-y-4">
+        <Link href="/dashboard/users" className="inline-flex items-center gap-2 text-[14px] text-outline hover:text-primary transition-colors">
+          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>arrow_back</span>
+          Back to Users
+        </Link>
+        <div className="rounded-2xl border border-error/20 bg-error-container p-6 text-[14px] text-error">{loadError || 'User not found.'}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">

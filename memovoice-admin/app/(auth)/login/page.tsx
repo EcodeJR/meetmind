@@ -75,6 +75,7 @@ export default function LoginPage() {
               id="email"
               name="email"
               type="email"
+              autoComplete="username"
               required
               placeholder="admin@memovoice.ai"
               value={email}
@@ -92,15 +93,14 @@ export default function LoginPage() {
               >
                 Password
               </label>
-              <a href="#" className="text-[12px] text-primary hover:underline transition-all">
-                Forgot Password?
-              </a>
+              <span className="text-[12px] text-outline">Contact support for access help</span>
             </div>
             <div className="relative">
               <input
                 id="password"
                 name="password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 required
                 placeholder="••••••••"
                 value={password}

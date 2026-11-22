@@ -10,6 +10,11 @@ import Groq from 'groq-sdk';
 import { User } from '../models/User';
 import { PaymentTransaction } from '../models/PaymentTransaction';
 import { Meeting } from '../models/Meeting';
+import { CalendarIntegration } from '../models/CalendarIntegration';
+import { MeetingComment } from '../models/MeetingComment';
+import { ActionItem } from '../models/ActionItem';
+import { ProcessingJob } from '../models/ProcessingJob';
+import { WorkspaceMember } from '../models/Workspace';
 import { logger } from '../utils/logger';
 import { Contact } from '../models/Contact';
 import { Waitlist } from '../models/Waitlist';
@@ -17,6 +22,7 @@ import { EmailLog } from '../models/EmailLog';
 import { sendCustomEmail } from '../services/emailService';
 import { getCurrentMonthKey } from '../middleware/subscriptionMiddleware';
 import { sendError } from '../utils/responses';
+import { deleteAudioFromCloudinary } from '../services/cloudinaryService';
 
 const getAdminJwtSecret = (): string | null => {
   const secret = process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET;
@@ -208,7 +214,7 @@ export const getAdminUsers = async (req: Request, res: Response): Promise<void> 
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(50, parseInt(req.query.limit as string) || 10);
-    const search = req.query.search as string;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
     const plan = req.query.plan as string;
     const status = req.query.status as string;
 
@@ -344,15 +350,28 @@ export const suspendUser = async (req: Request, res: Response): Promise<void> =>
 export const deleteUser = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const [user] = await Promise.all([
-      User.findByIdAndDelete(id),
-      Meeting.deleteMany({ userId: id }),
-    ]);
+    const user = await User.findById(id);
 
     if (!user) {
       res.status(404).json({ error: 'User not found' });
       return;
     }
+
+    // Keep the admin deletion path consistent with the in-app account deletion
+    // path. A dashboard deletion must not leave recordings or OAuth tokens behind.
+    const meetings = await Meeting.find({ userId: user._id }).select('_id audioPublicId').lean();
+    const meetingIds = meetings.map(meeting => meeting._id);
+    const publicIds = meetings.map(meeting => meeting.audioPublicId).filter(Boolean) as string[];
+    await Promise.allSettled(publicIds.map(publicId => deleteAudioFromCloudinary(publicId)));
+    await Promise.all([
+      Meeting.deleteMany({ userId: user._id }),
+      CalendarIntegration.deleteMany({ userId: user._id }),
+      MeetingComment.deleteMany({ $or: [{ userId: user._id }, { meetingId: { $in: meetingIds } }] }),
+      ActionItem.deleteMany({ $or: [{ userId: user._id }, { meetingId: { $in: meetingIds } }] }),
+      ProcessingJob.deleteMany({ $or: [{ userId: user._id }, { meetingId: { $in: meetingIds } }] }),
+      WorkspaceMember.deleteMany({ userId: user._id }),
+    ]);
+    await User.deleteOne({ _id: user._id });
 
     logger.info({ userId: id }, 'Admin: User deleted with all data');
     res.json({ success: true, message: 'User and all data deleted' });
@@ -410,17 +429,31 @@ export const getAdminMeetings = async (req: Request, res: Response): Promise<voi
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(50, parseInt(req.query.limit as string) || 10);
     const userId = req.query.userId as string;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
     const status = req.query.status as string;
     const dateFrom = req.query.dateFrom as string;
     const dateTo = req.query.dateTo as string;
 
     const query: Record<string, any> = {};
-    if (userId) query.userId = userId;
+    if (userId && mongoose.isValidObjectId(userId)) query.userId = userId;
+    if (search) {
+      const matchingUsers = await User.find({
+        $or: [
+          { email: { $regex: search, $options: 'i' } },
+          { name: { $regex: search, $options: 'i' } },
+        ],
+      }).select('_id').limit(100).lean();
+      query.userId = { $in: matchingUsers.map(user => user._id) };
+    }
     if (status && status !== 'all') query.status = status.toLowerCase();
     if (dateFrom || dateTo) {
       query.createdAt = {};
       if (dateFrom) query.createdAt.$gte = new Date(dateFrom);
-      if (dateTo) query.createdAt.$lte = new Date(dateTo);
+      if (dateTo) {
+        const endOfDay = new Date(dateTo);
+        endOfDay.setHours(23, 59, 59, 999);
+        query.createdAt.$lte = endOfDay;
+      }
     }
 
     const [meetings, total] = await Promise.all([
@@ -1090,7 +1123,7 @@ export const reprocessAdminMeeting = async (req: Request, res: Response): Promis
     const user = await User.findById(meeting.userId);
     const language = user?.preferences?.language || 'en';
 
-    console.log(`[ADMIN-REPROCESS] Found meeting ${meetingId}, audio URL: ${meeting.audioUrl}`);
+    console.log(`[ADMIN-REPROCESS] Found meeting ${meetingId}`);
 
     // Update status to processing
     meeting.status = 'processing';

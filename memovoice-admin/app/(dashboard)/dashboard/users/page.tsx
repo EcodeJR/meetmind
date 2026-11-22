@@ -66,7 +66,10 @@ export default function UsersPage() {
         setData(await res.json());
       } else throw new Error();
     } catch {
-      setData({ users: MOCK_USERS, total: 248, page: 1, pages: 25 });
+      // Never display invented users in an operations dashboard. An empty state
+      // makes an upstream connection or authentication problem immediately clear.
+      setData({ users: [], total: 0, page: 1, pages: 1 });
+      showToast('Could not load users. Check the admin API connection.', 'error');
     } finally {
       setLoading(false);
     }
