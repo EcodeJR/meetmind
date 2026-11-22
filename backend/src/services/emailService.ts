@@ -387,24 +387,30 @@ export const sendMeetingProcessedEmail = async (
   firstName: string,
   meetingTitle: string,
   summary: string,
-  highlights?: string[]
+  highlights: string[] | undefined,
+  plan: 'free' | 'pro'
 ): Promise<boolean> => {
   try {
+    const isPro = plan === 'pro';
     const success = await sendTemplatedEmail(email, `Meeting Summary Ready - ${meetingTitle}`, {
-      preheader: 'Your meeting summary is ready',
+      preheader: isPro ? 'Your meeting summary is ready' : 'Your basic meeting summary is ready',
       title: 'Meeting Processing Complete',
       greetingName: firstName,
-      intro: 'Your meeting has been successfully transcribed and summarized.',
+      intro: isPro
+        ? 'Your meeting has been transcribed and summarized.'
+        : 'Your basic meeting summary is ready in the Memovoice app.',
       sections: [
         { title: 'Meeting', body: meetingTitle },
         {
-          title: 'Summary',
+          title: isPro ? 'Summary' : 'Basic summary',
           body: summary.substring(0, 200) + (summary.length > 200 ? '...' : ''),
         },
-        ...(highlights && highlights.length > 0 ? [{ title: 'Highlights', bullets: highlights.slice(0, 5) }] : []),
+        ...(isPro && highlights && highlights.length > 0 ? [{ title: 'Highlights', bullets: highlights.slice(0, 5) }] : []),
         {
           title: 'Next steps',
-          bullets: ['Open the Memovoice app to view the full transcript and summary', 'Share or export the meeting from the app when needed'],
+          bullets: isPro
+            ? ['Open the Memovoice app to view the full transcript and summary', 'Share or export the meeting from the app when needed']
+            : ['Open the Memovoice app to read your basic summary', 'Upgrade to Pro to unlock transcripts, action items, and exports'],
         },
       ],
     });

@@ -6,9 +6,13 @@ import { Meeting } from '../models/Meeting';
 import { WorkspaceMember } from '../models/Workspace';
 import { sendError, sendSuccess } from '../utils/responses';
 
+const hasProAccess = (user: any): boolean =>
+  user?.subscription?.plan === 'pro' && user?.subscription?.status === 'active';
+
 export const getActionItems = async (req: AuthRequest, res: Response): Promise<void> => {
   const user = await User.findOne({ clerkId: req.clerkId });
   if (!user) return sendError(res, 'USER_NOT_FOUND', 'User not found', 404);
+  if (!hasProAccess(user)) return sendSuccess(res, { actions: [] });
   const status = req.query.status === 'completed' ? 'completed' : req.query.status === 'open' ? 'open' : undefined;
   const memberships = await WorkspaceMember.find({ userId: user._id, status: 'active' }).select('workspaceId').lean();
   const workspaceIds = memberships.map(membership => membership.workspaceId);
@@ -24,6 +28,7 @@ export const getActionItems = async (req: AuthRequest, res: Response): Promise<v
 export const updateActionItem = async (req: AuthRequest, res: Response): Promise<void> => {
   const user = await User.findOne({ clerkId: req.clerkId });
   if (!user) return sendError(res, 'USER_NOT_FOUND', 'User not found', 404);
+  if (!hasProAccess(user)) return sendError(res, 'PRO_REQUIRED', 'Action items are available on Pro.', 403);
   const updates = req.body;
   if (updates.status === 'completed') updates.completedAt = new Date();
   if (updates.status === 'open') updates.completedAt = null;
@@ -37,6 +42,7 @@ export const updateActionItem = async (req: AuthRequest, res: Response): Promise
 export const createActionItem = async (req: AuthRequest, res: Response): Promise<void> => {
   const user = await User.findOne({ clerkId: req.clerkId });
   if (!user) return sendError(res, 'USER_NOT_FOUND', 'User not found', 404);
+  if (!hasProAccess(user)) return sendError(res, 'PRO_REQUIRED', 'Action items are available on Pro.', 403);
   const meeting = await Meeting.findOne({ _id: req.body.meetingId });
   if (!meeting) return sendError(res, 'MEETING_NOT_FOUND', 'Meeting not found', 404);
   if (String(meeting.userId) !== String(user._id)) {

@@ -544,7 +544,9 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
           : buildTranscriptSegments(transcript, processingMeeting.durationSeconds || 0);
         processingMeeting.summary = aiAnalysis.summary;
         processingMeeting.actionItems = aiAnalysis.actionItems;
-        await syncGeneratedActionItems(user._id, processingMeeting._id, aiAnalysis.actionItems);
+        if (isProUser(user)) {
+          await syncGeneratedActionItems(user._id, processingMeeting._id, aiAnalysis.actionItems);
+        }
         processingMeeting.keyDecisions = aiAnalysis.keyDecisions;
         processingMeeting.riskSignals = aiAnalysis.riskSignals;
         processingMeeting.language = user.preferences?.language || 'en';
@@ -559,13 +561,14 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
         user.meetingCount = (user.meetingCount || 0) + 1;
         await user.save();
 
-        const strategicHighlights = getStrategicAlertHighlights(aiAnalysis, user.preferences);
+        const proUser = isProUser(user);
+        const strategicHighlights = proUser ? getStrategicAlertHighlights(aiAnalysis, user.preferences) : [];
 
         if (canSendPush && user.expoPushToken) {
           sendMeetingProcessedNotification(
             user.expoPushToken,
             processingMeeting.title || 'Meeting',
-            aiAnalysis.summary,
+            proUser ? aiAnalysis.summary : undefined,
             strategicHighlights
           ).catch(err => {
             logger.warn({ error: err }, 'Failed to send meeting processed notification');
@@ -575,10 +578,11 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
         if (canSendEmails) {
           await sendMeetingProcessedEmail(
             user.email,
-            user.clerkId,
+            user.name || user.email.split('@')[0] || 'there',
             processingMeeting.title || 'Meeting',
             aiAnalysis.summary,
-            strategicHighlights
+            strategicHighlights,
+            proUser ? 'pro' : 'free'
           ).catch(err => {
             logger.warn({ error: err }, 'Failed to send meeting processed email');
           });
@@ -604,7 +608,7 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
             sendMeetingFailedNotification(user.expoPushToken, title || 'Meeting', bgError.message || 'Processing failed').catch(() => { });
           }
           if (user.preferences?.notificationsEnabled) {
-            sendMeetingFailedEmail(user.email, user.clerkId, title || 'Meeting', bgError.message || 'Processing failed').catch(() => { });
+            sendMeetingFailedEmail(user.email, user.name || user.email.split('@')[0] || 'there', title || 'Meeting', bgError.message || 'Processing failed').catch(() => { });
           }
         }
       }
@@ -627,7 +631,7 @@ export const processMeeting = async (req: AuthRequest, res: Response): Promise<v
       if (canSendEmails) {
         await sendMeetingFailedEmail(
           user.email,
-          user.clerkId,
+          user.name || user.email.split('@')[0] || 'there',
           'Meeting Processing',
           error.message || 'An unexpected error occurred during processing'
         ).catch(() => { });
@@ -1024,7 +1028,9 @@ export const retryMeetingTranscription = async (req: AuthRequest, res: Response)
           : buildTranscriptSegments(transcript, meeting.durationSeconds || 0);
         meeting.summary = aiAnalysis.summary;
         meeting.actionItems = aiAnalysis.actionItems;
-        await syncGeneratedActionItems(user._id, meeting._id, aiAnalysis.actionItems);
+        if (isProUser(user)) {
+          await syncGeneratedActionItems(user._id, meeting._id, aiAnalysis.actionItems);
+        }
         meeting.keyDecisions = aiAnalysis.keyDecisions;
         meeting.riskSignals = aiAnalysis.riskSignals;
         meeting.language = user.preferences?.language || 'en';
@@ -1039,13 +1045,14 @@ export const retryMeetingTranscription = async (req: AuthRequest, res: Response)
         user.meetingCount = (user.meetingCount || 0) + 1;
         await user.save();
 
-        const strategicHighlights = getStrategicAlertHighlights(aiAnalysis, user.preferences);
+        const proUser = isProUser(user);
+        const strategicHighlights = proUser ? getStrategicAlertHighlights(aiAnalysis, user.preferences) : [];
 
         if (canSendPush && user.expoPushToken) {
           sendMeetingProcessedNotification(
             user.expoPushToken,
             meeting.title || 'Meeting',
-            aiAnalysis.summary,
+            proUser ? aiAnalysis.summary : undefined,
             strategicHighlights
           ).catch(() => { });
         }
@@ -1053,10 +1060,11 @@ export const retryMeetingTranscription = async (req: AuthRequest, res: Response)
         if (canSendEmails) {
           sendMeetingProcessedEmail(
             user.email,
-            user.clerkId,
+            user.name || user.email.split('@')[0] || 'there',
             meeting.title || 'Meeting',
             aiAnalysis.summary,
-            strategicHighlights
+            strategicHighlights,
+            proUser ? 'pro' : 'free'
           ).catch(() => { });
         }
 
@@ -1079,7 +1087,7 @@ export const retryMeetingTranscription = async (req: AuthRequest, res: Response)
         if (canSendEmails) {
           sendMeetingFailedEmail(
             user.email,
-            user.clerkId,
+            user.name || user.email.split('@')[0] || 'there',
             meeting.title || 'Meeting',
             retryError.message || 'Retry transcription failed'
           ).catch(() => { });

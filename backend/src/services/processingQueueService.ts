@@ -59,6 +59,9 @@ const strategicHighlights = (analysis: { actionItems?: string[]; keyDecisions?: 
   ].slice(0, 5);
 };
 
+const isProUser = (user: any): boolean =>
+  user?.subscription?.plan === 'pro' && user?.subscription?.status === 'active';
+
 export const enqueueMeetingProcessing = async (meetingId: Types.ObjectId, userId: Types.ObjectId, usageMonthKey?: string): Promise<void> => {
   await ProcessingJob.findOneAndUpdate(
     { meetingId },
@@ -85,6 +88,7 @@ const processJob = async (job: any): Promise<void> => {
     return;
   }
   try {
+    const proUser = isProUser(user);
     const canSendPush = user.preferences?.pushNotificationsEnabled ?? true;
     const canSendEmails = user.preferences?.notificationsEnabled ?? true;
     if (canSendPush && user.expoPushToken) void sendTranscriptionStartedNotification(user.expoPushToken, meeting.title || 'Meeting');
@@ -106,16 +110,18 @@ const processJob = async (job: any): Promise<void> => {
     meeting.language = user.preferences?.language || 'en';
     if (!meeting.title || meeting.title === 'New Recording' || meeting.title === 'Untitled Meeting') meeting.title = analysis.title || meeting.title;
     meeting.status = 'completed'; meeting.processingCompletedAt = new Date(); meeting.processingError = undefined; meeting.transcriptionQuality = quality;
+    // Action items are a Pro feature. Clear any historical generated records
+    // for a free account and never create new ones for it.
     await ActionItem.deleteMany({ userId: user._id, meetingId: meeting._id, generated: true });
-    const items = [...new Set(analysis.actionItems.map(item => item.trim()).filter(Boolean))];
+    const items = proUser ? [...new Set(analysis.actionItems.map(item => item.trim()).filter(Boolean))] : [];
     if (items.length) await ActionItem.insertMany(items.map(title => ({ userId: user._id, workspaceId: meeting.workspaceId || null, meetingId: meeting._id, title, owner: 'Me', priority: 'medium', status: 'open', generated: true })));
     await meeting.save();
     user.meetingCount = (user.meetingCount || 0) + 1; await user.save();
     await ProcessingJob.findByIdAndUpdate(job._id, { status: 'completed', completedAt: new Date(), leaseExpiresAt: null, lastError: null });
     incrementMetric('meeting_processing_total', { outcome: 'completed' }); recordDuration('meeting_processing_duration_ms', Date.now() - startedAt, { outcome: 'completed' });
-    const highlights = strategicHighlights(analysis, user.preferences);
-    if (canSendPush && user.expoPushToken) void sendMeetingProcessedNotification(user.expoPushToken, meeting.title || 'Meeting', analysis.summary, highlights);
-    if (canSendEmails) void sendMeetingProcessedEmail(user.email, user.clerkId, meeting.title || 'Meeting', analysis.summary, highlights);
+    const highlights = proUser ? strategicHighlights(analysis, user.preferences) : [];
+    if (canSendPush && user.expoPushToken) void sendMeetingProcessedNotification(user.expoPushToken, meeting.title || 'Meeting', proUser ? analysis.summary : undefined, highlights);
+    if (canSendEmails) void sendMeetingProcessedEmail(user.email, user.name || user.email.split('@')[0] || 'there', meeting.title || 'Meeting', analysis.summary, highlights, proUser ? 'pro' : 'free');
   } catch (error: any) {
     const message = String(error?.message || error);
     const retryAt = new Date(Date.now() + Math.min(15 * 60 * 1000, 60 * 1000 * Math.pow(2, job.attempts)));
@@ -133,7 +139,7 @@ const processJob = async (job: any): Promise<void> => {
       recordDuration('meeting_processing_duration_ms', Date.now() - startedAt, { outcome: 'failed' });
       if (job.usageMonthKey) await releaseMonthlyMeetingSlot(user.clerkId, job.usageMonthKey).catch(() => undefined);
       if (user.expoPushToken) void sendMeetingFailedNotification(user.expoPushToken, meeting.title || 'Meeting', message);
-      if (user.preferences?.notificationsEnabled) void sendMeetingFailedEmail(user.email, user.clerkId, meeting.title || 'Meeting', message);
+      if (user.preferences?.notificationsEnabled) void sendMeetingFailedEmail(user.email, user.name || user.email.split('@')[0] || 'there', meeting.title || 'Meeting', message);
     }
   }
 };
