@@ -21,6 +21,8 @@ import {
   deleteAllMeetings,
   retryMeetingTranscription,
   submitTranscriptionFeedback,
+  playMeetingAudio,
+  downloadMeetingAudio,
 } from '../controllers/meetingController';
 
 const router = Router();
@@ -81,6 +83,8 @@ router.post('/process', checkMeetingLimit, uploadRateLimiter, upload.single('aud
 router.get('/quota', getMeetingQuota);
 router.get('/', getMeetings);
 router.get('/search', searchMeetings);
+router.get('/:id/audio/stream', playMeetingAudio);
+router.get('/:id/audio/download', downloadMeetingAudio);
 router.get('/:id', getMeetingById);
 router.patch('/:id', validateRequest(updateMeetingSchema), updateMeeting);
 router.post('/:id/feedback', validateRequest(z.object({

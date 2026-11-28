@@ -156,14 +156,6 @@ export default function ActionsScreen() {
           renderItem={({ item }) => (
             <View style={styles.card}>
               <TouchableOpacity
-                style={styles.checkButton}
-                onPress={() => updateAction(item._id, { status: 'completed' })}
-                disabled={updatingId === item._id}
-                accessibilityLabel={`Mark ${item.title} complete`}
-              >
-                {updatingId === item._id ? <ActivityIndicator size="small" color={theme.colors.accent} /> : <Ionicons name="ellipse-outline" size={24} color={theme.colors.accent} />}
-              </TouchableOpacity>
-              <TouchableOpacity
                 style={styles.cardContent}
                 onPress={() => typeof item.meetingId === 'object' && router.push(`/meeting/${item.meetingId._id}`)}
                 activeOpacity={0.75}
@@ -177,20 +169,47 @@ export default function ActionsScreen() {
                 <Text style={styles.actionTitle}>{item.title}</Text>
                 <Text style={styles.meetingName} numberOfLines={1}>{meetingTitle(item)} · {item.owner}</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.reminderButton}
-                onPress={() => scheduleTomorrow(item)}
-                accessibilityLabel={`Remind me tomorrow about ${item.title}`}
-                accessibilityRole="button"
-              >
-                <Ionicons name={item.reminderAt ? 'notifications' : 'notifications-outline'} size={20} color={theme.colors.secondary} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.calendarButton} onPress={() => openCalendarPicker(item)} disabled={updatingId === item._id} accessibilityLabel={`Add ${item.title} to calendar`}>
-                <Ionicons name="calendar-outline" size={19} color={theme.colors.secondary} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.editButton} onPress={() => openEditor(item)} accessibilityRole="button" accessibilityLabel={`Edit ${item.title}`}>
-                <Ionicons name="create-outline" size={19} color={theme.colors.onSurfaceVariant} />
-              </TouchableOpacity>
+              <View style={styles.actionRail}>
+                <TouchableOpacity
+                  style={[styles.railButton, styles.completeRailButton]}
+                  onPress={() => updateAction(item._id, { status: 'completed' })}
+                  disabled={updatingId === item._id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mark ${item.title} complete`}
+                >
+                  {updatingId === item._id ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="checkmark" size={19} color="#fff" />}
+                  <Text style={styles.railButtonText}>Done</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.railButton, styles.reminderRailButton]}
+                  onPress={() => scheduleTomorrow(item)}
+                  disabled={updatingId === item._id}
+                  accessibilityLabel={`Remind me tomorrow about ${item.title}`}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name={item.reminderAt ? 'notifications' : 'notifications-outline'} size={18} color="#fff" />
+                  <Text style={styles.railButtonText}>{item.reminderAt ? 'Set' : 'Remind'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.railButton, styles.calendarRailButton]}
+                  onPress={() => openCalendarPicker(item)}
+                  disabled={updatingId === item._id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${item.title} to calendar`}
+                >
+                  <Ionicons name="calendar-outline" size={18} color="#fff" />
+                  <Text style={styles.railButtonText}>Calendar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.railButton, styles.editRailButton]}
+                  onPress={() => openEditor(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${item.title}`}
+                >
+                  <Ionicons name="create-outline" size={18} color="#fff" />
+                  <Text style={styles.railButtonText}>Edit</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
         />
@@ -234,9 +253,8 @@ const styles = StyleSheet.create({
   emptyContent: { alignItems: 'center', gap: theme.spacing.sm },
   emptyTitle: { fontFamily: 'Manrope-Bold', fontSize: 18, color: theme.colors.primary },
   emptyText: { fontFamily: 'Inter-Regular', fontSize: 14, color: theme.colors.outline, textAlign: 'center', lineHeight: 20 },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.surfaceContainerLowest, borderWidth: 1, borderColor: theme.colors.outlineVariant, borderRadius: theme.borderRadius.md, padding: theme.spacing.md },
-  checkButton: { paddingRight: theme.spacing.sm, paddingVertical: theme.spacing.sm },
-  cardContent: { flex: 1 },
+  card: { flexDirection: 'row', alignItems: 'stretch', minHeight: 184, backgroundColor: theme.colors.surfaceContainerLowest, borderWidth: 1, borderColor: theme.colors.outlineVariant, borderRadius: theme.borderRadius.md, overflow: 'hidden' },
+  cardContent: { flex: 1, justifyContent: 'center', padding: theme.spacing.md },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
   priority: { fontFamily: 'SpaceGrotesk-SemiBold', fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.7 },
   priorityLow: { color: theme.colors.secondary },
@@ -245,9 +263,13 @@ const styles = StyleSheet.create({
   due: { fontFamily: 'Inter-Regular', fontSize: 11, color: theme.colors.outline },
   actionTitle: { fontFamily: 'Manrope-Bold', fontSize: 16, color: theme.colors.primary, lineHeight: 22 },
   meetingName: { fontFamily: 'Inter-Regular', fontSize: 12, color: theme.colors.onSurfaceVariant, marginTop: 5 },
-  reminderButton: { paddingLeft: theme.spacing.sm, paddingVertical: theme.spacing.sm },
-  calendarButton: { paddingLeft: theme.spacing.sm, paddingVertical: theme.spacing.sm },
-  editButton: { paddingLeft: theme.spacing.sm, paddingVertical: theme.spacing.sm },
+  actionRail: { width: 82 },
+  railButton: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  completeRailButton: { backgroundColor: '#16803C' },
+  reminderRailButton: { backgroundColor: '#2563B8' },
+  calendarRailButton: { backgroundColor: '#6D43B5' },
+  editRailButton: { backgroundColor: '#B56209' },
+  railButtonText: { marginTop: 2, fontFamily: 'SpaceGrotesk-SemiBold', fontSize: 9, letterSpacing: 0.25, color: '#fff' },
   modalBackdrop: { flex: 1, justifyContent: 'center', padding: theme.spacing.lg, backgroundColor: 'rgba(0,0,0,0.4)' },
   editorCard: { backgroundColor: theme.colors.surfaceContainerLowest, borderRadius: theme.borderRadius.lg, padding: theme.spacing.lg },
   editorTitle: { fontFamily: 'Manrope-Bold', fontSize: 20, color: theme.colors.primary },

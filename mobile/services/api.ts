@@ -44,6 +44,10 @@ export function setTokenGetter(fn: () => Promise<string | null>) {
   getTokenFn = fn;
 }
 
+export async function getAuthToken(): Promise<string | null> {
+  return getTokenFn ? getTokenFn() : null;
+}
+
 // Add auth token interceptor
 apiClient.interceptors.request.use(
   async (config) => {

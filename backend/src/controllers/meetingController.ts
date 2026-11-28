@@ -16,6 +16,7 @@ import { uploadAudioToCloudinary, deleteAudioFromCloudinary } from '../services/
 import { sendMeetingProcessedEmail, sendMeetingFailedEmail, sendMeetingDeletedEmail, sendAccountStatusEmail } from '../services/emailService';
 import { sendTranscriptionStartedNotification, sendMeetingProcessedNotification, sendMeetingFailedNotification } from '../services/pushNotificationService';
 import fs from 'fs';
+import { Readable } from 'stream';
 import { FREE_PLAN_LIMITS } from '../utils/constants';
 import { releaseMonthlyMeetingSlot } from '../middleware/subscriptionMiddleware';
 import { incrementMetric, recordDuration } from '../utils/metrics';
@@ -231,12 +232,15 @@ const getAccessibleHistoryFilter = (user: any) => {
 
 const sanitizeMeetingForPlan = (meeting: any, proUser: boolean) => {
   const plainMeeting = typeof meeting?.toObject === 'function' ? meeting.toObject() : meeting;
+  // Audio is always served through authenticated endpoints. Do not expose the
+  // storage URL in a meeting payload, where it could be copied outside the app.
+  const { audioUrl, audioPublicId, ...meetingWithoutAudioUrl } = plainMeeting;
 
   if (proUser) {
-    return plainMeeting;
+    return meetingWithoutAudioUrl;
   }
 
-  const { rawTranscript, actionItems, keyDecisions, riskSignals, ...rest } = plainMeeting;
+  const { rawTranscript, actionItems, keyDecisions, riskSignals, ...rest } = meetingWithoutAudioUrl;
   return {
     ...rest,
     rawTranscript: '',
@@ -244,6 +248,55 @@ const sanitizeMeetingForPlan = (meeting: any, proUser: boolean) => {
     keyDecisions: [],
     riskSignals: [],
   };
+};
+
+const getAccessibleMeetingAudio = async (req: AuthRequest) => {
+  const user = await User.findOne({ clerkId: req.clerkId });
+  if (!user) return { user: null, meeting: null };
+  const historyFilter = getAccessibleHistoryFilter(user);
+  const visibilityFilter = await getVisibleMeetingFilter(user._id);
+  const meeting = await Meeting.findOne({ _id: req.params.id, ...visibilityFilter, ...historyFilter });
+  return { user, meeting };
+};
+
+const streamMeetingAudio = async (meeting: any, res: Response, disposition: 'inline' | 'attachment'): Promise<void> => {
+  if (!meeting.audioUrl) {
+    sendError(res, 'NO_AUDIO_URL', 'Audio is not available for this meeting.', 404);
+    return;
+  }
+  const source = await fetch(meeting.audioUrl);
+  if (!source.ok || !source.body) throw new Error(`Audio storage request failed (${source.status}).`);
+  res.setHeader('Content-Type', source.headers.get('content-type') || 'audio/mp4');
+  const contentLength = source.headers.get('content-length');
+  if (contentLength) res.setHeader('Content-Length', contentLength);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', `${disposition}; filename="memovoice-meeting-audio.m4a"`);
+  Readable.fromWeb(source.body as any).pipe(res);
+};
+
+export const playMeetingAudio = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { user, meeting } = await getAccessibleMeetingAudio(req);
+    if (!user) return sendError(res, 'USER_NOT_FOUND', 'User not found', 404);
+    if (!meeting) return sendError(res, 'MEETING_NOT_FOUND', 'Meeting not found', 404);
+    await streamMeetingAudio(meeting, res, 'inline');
+  } catch (error) {
+    logger.error({ error, meetingId: req.params.id }, 'Failed to stream meeting audio');
+    if (!res.headersSent) sendError(res, 'AUDIO_STREAM_FAILED', 'Could not play this audio right now.', 502);
+  }
+};
+
+export const downloadMeetingAudio = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { user, meeting } = await getAccessibleMeetingAudio(req);
+    if (!user) return sendError(res, 'USER_NOT_FOUND', 'User not found', 404);
+    if (!isProUser(user)) return sendError(res, 'PRO_REQUIRED', 'Audio sharing is available on Pro.', 403);
+    if (!meeting) return sendError(res, 'MEETING_NOT_FOUND', 'Meeting not found', 404);
+    await streamMeetingAudio(meeting, res, 'attachment');
+  } catch (error) {
+    logger.error({ error, meetingId: req.params.id }, 'Failed to download meeting audio');
+    if (!res.headersSent) sendError(res, 'AUDIO_DOWNLOAD_FAILED', 'Could not prepare this audio for sharing.', 502);
+  }
 };
 
 // Create a new meeting

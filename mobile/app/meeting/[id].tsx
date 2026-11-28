@@ -29,7 +29,7 @@ import {
   TextRun,
   HeadingLevel,
 } from 'docx';
-import apiClient from '@/services/api';
+import apiClient, { getAuthToken } from '@/services/api';
 import { theme } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -661,10 +661,15 @@ export default function MeetingDetailScreen() {
   };
 
   const seekToTranscriptTime = async (seconds: number) => {
-    if (!meeting?.audioUrl) return;
+    if (!meeting?._id) return;
     try {
       if (!soundRef.current) {
-        const { sound } = await Audio.Sound.createAsync({ uri: meeting.audioUrl }, { shouldPlay: false });
+        const token = await getAuthToken();
+        const streamUri = apiClient.getUri({ url: `/meetings/${encodeURIComponent(meeting._id)}/audio/stream` });
+        const { sound } = await Audio.Sound.createAsync({
+          uri: streamUri,
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        }, { shouldPlay: false });
         soundRef.current = sound;
         sound.setOnPlaybackStatusUpdate(status => {
           if (status.isLoaded) setIsPlayingAudio(status.isPlaying);
@@ -678,7 +683,7 @@ export default function MeetingDetailScreen() {
   };
 
   const handleToggleAudio = async () => {
-    if (!meeting?.audioUrl) {
+    if (!meeting?._id) {
       Alert.alert('Audio unavailable', 'This recording is no longer available.');
       return;
     }
@@ -687,6 +692,38 @@ export default function MeetingDetailScreen() {
       return;
     }
     await seekToTranscriptTime(0);
+  };
+
+  const shareAudioFile = async () => {
+    if (!meeting) return;
+    if (!isPro) {
+      Alert.alert('Pro feature', 'Audio sharing is available on Pro. Free users can listen to recordings in Memovoice.');
+      return;
+    }
+
+    try {
+      const token = await getAuthToken();
+      const downloadUri = apiClient.getUri({ url: `/meetings/${encodeURIComponent(meeting._id)}/audio/download` });
+      const destination = `${LegacyFileSystem.cacheDirectory}memovoice-${meeting._id}.m4a`;
+      const download = await LegacyFileSystem.downloadAsync(downloadUri, destination, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+
+      if (download.status !== 200) {
+        throw new Error(`Audio download failed (${download.status})`);
+      }
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert('Sharing unavailable', 'Sharing is not available on this device.');
+        return;
+      }
+      await Sharing.shareAsync(download.uri, {
+        mimeType: 'audio/mp4',
+        UTI: 'public.mpeg-4-audio',
+        dialogTitle: `Share ${meeting.title || 'meeting audio'}`,
+      });
+    } catch {
+      Alert.alert('Could not share audio', 'Please check your connection and try again.');
+    }
   };
 
   const handleAccuracyFeedback = () => {
@@ -892,6 +929,12 @@ export default function MeetingDetailScreen() {
                       <Ionicons name="link-outline" size={18} color={theme.colors.error} />
                       <Text style={styles.exportOptionTitle}>Revoke link</Text>
                       <Text style={styles.exportOptionSubtitle}>Disable prior secure links</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.exportOption} onPress={() => runExportAction(shareAudioFile)}>
+                      <Ionicons name="volume-high-outline" size={18} color={theme.colors.secondary} />
+                      <Text style={styles.exportOptionTitle}>Audio file</Text>
+                      <Text style={styles.exportOptionSubtitle}>Share the original recording</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity style={styles.exportOption} onPress={() => runExportAction(shareToNotion)}>
