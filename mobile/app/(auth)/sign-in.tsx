@@ -49,9 +49,9 @@ export default function SignInScreen() {
       if (signInAttempt.status === 'complete') {
         console.log('[SignIn] Setting active session:', signInAttempt.createdSessionId);
         await setActive({ session: signInAttempt.createdSessionId });
-        // RootLayout observes the active Clerk session and performs the single
-        // navigation to the app. Navigating here as well races that redirect.
-        console.log('[SignIn] Session set; waiting for auth guard navigation');
+        // Navigate explicitly after Clerk activates the session. Relying only
+        // on the root observer leaves some Android OAuth returns on this page.
+        router.replace('/(tabs)');
       } else {
         setErrors({ general: 'Please check your activation status.' });
       }
@@ -79,7 +79,13 @@ export default function SignInScreen() {
 
       if (createdSessionId && setOAuthActive) {
         await setOAuthActive({ session: createdSessionId });
-        // RootLayout performs the session-aware route transition.
+        router.replace('/(tabs)');
+      } else {
+        console.warn('[SignIn] Google OAuth finished without an active session', {
+          hasCreatedSessionId: Boolean(createdSessionId),
+          hasSetActive: Boolean(setOAuthActive),
+        });
+        setErrors({ general: 'Google sign-in finished, but the app could not start your session. Please try again.' });
       }
     } catch (err: any) {
       console.error('Google OAuth error:', err);
