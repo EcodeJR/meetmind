@@ -125,7 +125,6 @@ export default function SignUpScreen() {
 
       const redirectUrl = AuthSession.makeRedirectUri({
         scheme: 'memovoice',
-        path: '/(tabs)',
       });
 
       const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow({

@@ -67,6 +67,7 @@ export default function SettingsScreen() {
 
   const handleSignOut = async () => {
     await signOut();
+    router.replace('/(auth)/sign-in');
   };
 
   const handleExportAccountData = async () => {
@@ -136,6 +137,7 @@ export default function SettingsScreen() {
               console.log('[DELETE] Response:', response.data);
               console.log('[DELETE] Signing out...');
               await signOut();
+              router.replace('/(auth)/sign-in');
               console.log('[DELETE] Sign out complete');
             } catch (error: any) {
               console.error('[DELETE] Error:', error);

@@ -30,14 +30,14 @@ const queryClient = new QueryClient();
 const tokenCache = {
   async getToken(key: string) {
     try {
-      return SecureStore.getItemAsync(key);
+      return await SecureStore.getItemAsync(key);
     } catch {
       return null;
     }
   },
   async saveToken(key: string, value: string) {
     try {
-      return SecureStore.setItemAsync(key, value);
+      await SecureStore.setItemAsync(key, value);
     } catch {
       return;
     }
@@ -108,12 +108,10 @@ function RootLayoutNav() {
     console.log('[RootLayout] Auth check:', { isSignedIn, inAuthGroup, segments });
 
     if (!isSignedIn) {
-      // Every route except the auth flow requires a session. The previous
-      // condition accidentally left the tabs route reachable while signed out.
-      if (!inAuthGroup) {
-        console.log('[RootLayout] No active session, redirecting to sign in');
-        router.replace('/(auth)/sign-in');
-      }
+      // Recording and the local queue are intentionally available without an
+      // active network session. Do not force a signed-out user to the login
+      // screen on launch: doing so would make offline recording unusable and
+      // can cause a route loop while Clerk restores a saved session.
       return;
     }
 
