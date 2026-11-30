@@ -55,6 +55,7 @@ export const syncClerkUser = async (req: AuthRequest, res: Response) => {
     }
 
     let user = await User.findOne({ clerkId });
+    const isNewUser = !user;
 
     let detectedCountry: string | null = null;
     try {
@@ -91,6 +92,10 @@ export const syncClerkUser = async (req: AuthRequest, res: Response) => {
       logger.info({ clerkId, country: detectedCountry }, 'Backfilled user country during sync');
     }
 
+    // This endpoint is called only after Clerk has issued a valid session and
+    // the backend auth middleware has verified its token. It is therefore the
+    // reliable server-side sign-in signal for mobile clients.
+    logger.info({ clerkId, userId: user._id, isNewUser }, 'Mobile sign-in session verified and synced');
     return sendSuccess(res, { user }, 201);
   } catch (error) {
     logger.error({ error }, 'Error syncing Clerk user');

@@ -57,6 +57,12 @@ export const authMiddleware = async (
 
     next();
   } catch (error) {
+    if (req.originalUrl.includes('/api/users/sync')) {
+      logger.warn(
+        { hasAuthorizationHeader: Boolean(req.headers.authorization) },
+        'Mobile sign-in session verification was rejected'
+      );
+    }
     logger.error({ error }, 'Auth middleware error');
     sendError(res, 'AUTH_ERROR', 'Authentication failed', 401);
     return;

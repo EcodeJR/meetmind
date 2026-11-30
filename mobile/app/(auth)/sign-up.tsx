@@ -15,7 +15,6 @@ import { Text } from 'react-native';
 import { useSignUp, useOAuth } from '@clerk/clerk-expo';
 import { useRouter, Link } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '@/constants/theme';
 
@@ -123,13 +122,7 @@ export default function SignUpScreen() {
       setOAuthLoading(true);
       setErrors({});
 
-      const redirectUrl = AuthSession.makeRedirectUri({
-        scheme: 'memovoice',
-      });
-
-      const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow({
-        redirectUrl,
-      });
+      const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow();
 
       if (createdSessionId && setOAuthActive) {
         await setOAuthActive({ session: createdSessionId });

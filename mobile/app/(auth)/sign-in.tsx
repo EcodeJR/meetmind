@@ -15,7 +15,6 @@ import { Text } from 'react-native';
 import { useSignIn, useOAuth } from '@clerk/clerk-expo';
 import { useRouter, Link } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '@/constants/theme';
 
@@ -47,6 +46,10 @@ export default function SignInScreen() {
       console.log('[SignIn] Sign in attempt status:', signInAttempt.status);
 
       if (signInAttempt.status === 'complete') {
+        if (!signInAttempt.createdSessionId) {
+          setErrors({ general: 'Your sign-in completed, but no session was returned. Please try again.' });
+          return;
+        }
         console.log('[SignIn] Setting active session:', signInAttempt.createdSessionId);
         await setActive({ session: signInAttempt.createdSessionId });
         // Navigate explicitly after Clerk activates the session. Relying only
@@ -69,13 +72,10 @@ export default function SignInScreen() {
       setOAuthLoading(true);
       setErrors({});
 
-      const redirectUrl = AuthSession.makeRedirectUri({
-        scheme: 'memovoice',
-      });
-
-      const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow({
-        redirectUrl,
-      });
+      // Let Clerk Expo create its supported `oauth-native-callback` URL. A
+      // custom route can cause Android to reopen the app before the browser
+      // session returns its result to Clerk.
+      const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow();
 
       if (createdSessionId && setOAuthActive) {
         await setOAuthActive({ session: createdSessionId });
