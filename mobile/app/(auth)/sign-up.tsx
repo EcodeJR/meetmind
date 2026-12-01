@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native';
-import { useSignUp, useOAuth } from '@clerk/clerk-expo';
+import { useSignUp, useSSO } from '@clerk/clerk-expo';
 import { useRouter, Link } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,7 +22,7 @@ WebBrowser.maybeCompleteAuthSession();
 
 export default function SignUpScreen() {
   const { signUp, setActive, isLoaded } = useSignUp();
-  const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
+  const { startSSOFlow } = useSSO();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -122,7 +122,7 @@ export default function SignUpScreen() {
       setOAuthLoading(true);
       setErrors({});
 
-      const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow();
+      const { createdSessionId, setActive: setOAuthActive } = await startSSOFlow({ strategy: 'oauth_google' });
 
       if (createdSessionId && setOAuthActive) {
         await setOAuthActive({ session: createdSessionId });

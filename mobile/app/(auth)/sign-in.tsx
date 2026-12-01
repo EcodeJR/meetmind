@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native';
-import { useSignIn, useOAuth } from '@clerk/clerk-expo';
+import { useAuth, useSignIn, useSSO } from '@clerk/clerk-expo';
 import { useRouter, Link } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,19 +22,45 @@ WebBrowser.maybeCompleteAuthSession();
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
-  const { startOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
+  const { startSSOFlow } = useSSO();
+  const { isSignedIn } = useAuth();
   const router = useRouter();
   const [emailAddress, setEmailAddress] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOAuthLoading] = useState(false);
+  const [oauthStatus, setOAuthStatus] = useState<string | null>(null);
+  const [awaitingSessionActivation, setAwaitingSessionActivation] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!awaitingSessionActivation) {
+      return;
+    }
+
+    if (isSignedIn) {
+      setAwaitingSessionActivation(false);
+      router.replace('/(tabs)');
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      setAwaitingSessionActivation(false);
+      setOAuthStatus(null);
+      setErrors({
+        general: 'Your sign-in was accepted, but Clerk did not activate a session in the app. Please try again.',
+      });
+    }, 3500);
+
+    return () => clearTimeout(timeout);
+  }, [awaitingSessionActivation, isSignedIn, router]);
 
   const onSignInPress = async () => {
     if (!isLoaded) return;
 
     setLoading(true);
     setErrors({});
+    setOAuthStatus(null);
 
     try {
       console.log('[SignIn] Starting sign in attempt for:', emailAddress);
@@ -52,9 +78,8 @@ export default function SignInScreen() {
         }
         console.log('[SignIn] Setting active session:', signInAttempt.createdSessionId);
         await setActive({ session: signInAttempt.createdSessionId });
-        // Navigate explicitly after Clerk activates the session. Relying only
-        // on the root observer leaves some Android OAuth returns on this page.
-        router.replace('/(tabs)');
+        setOAuthStatus('Email verified. Starting your session…');
+        setAwaitingSessionActivation(true);
       } else {
         setErrors({ general: 'Please check your activation status.' });
       }
@@ -71,24 +96,28 @@ export default function SignInScreen() {
     try {
       setOAuthLoading(true);
       setErrors({});
+      setOAuthStatus('Opening Google sign-in…');
 
-      // Let Clerk Expo create its supported `oauth-native-callback` URL. A
-      // custom route can cause Android to reopen the app before the browser
-      // session returns its result to Clerk.
-      const { createdSessionId, setActive: setOAuthActive } = await startOAuthFlow();
+      const { createdSessionId, setActive: setOAuthActive, authSessionResult } = await startSSOFlow({
+        strategy: 'oauth_google',
+      });
 
       if (createdSessionId && setOAuthActive) {
+        setOAuthStatus('Google verified. Starting your session…');
         await setOAuthActive({ session: createdSessionId });
-        router.replace('/(tabs)');
+        setAwaitingSessionActivation(true);
       } else {
-        console.warn('[SignIn] Google OAuth finished without an active session', {
+        const resultType = authSessionResult?.type || 'unknown';
+        console.warn('[SignIn] Google SSO finished without an active session', {
           hasCreatedSessionId: Boolean(createdSessionId),
           hasSetActive: Boolean(setOAuthActive),
+          resultType,
         });
-        setErrors({ general: 'Google sign-in finished, but the app could not start your session. Please try again.' });
+        setErrors({ general: `Google sign-in did not return a usable session (${resultType}). Please try again.` });
       }
     } catch (err: any) {
       console.error('Google OAuth error:', err);
+      setOAuthStatus(null);
       setErrors({ general: 'We could not sign you in. Check your connection and try again.' });
     } finally {
       setOAuthLoading(false);
@@ -126,6 +155,13 @@ export default function SignInScreen() {
           {errors.general && (
             <View style={styles.errorBox}>
               <Text style={styles.errorText}>{errors.general}</Text>
+            </View>
+          )}
+
+          {oauthStatus && (
+            <View style={styles.statusBox}>
+              <ActivityIndicator size="small" color={theme.colors.secondary} />
+              <Text style={styles.statusText}>{oauthStatus}</Text>
             </View>
           )}
 
@@ -258,6 +294,21 @@ const styles = StyleSheet.create({
   errorText: {
     fontFamily: 'Inter-Regular',
     color: theme.colors.onErrorContainer,
+    fontSize: 14,
+  },
+  statusBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.secondaryContainer,
+    borderRadius: theme.borderRadius.base,
+    padding: theme.spacing.md,
+    marginBottom: theme.spacing.lg,
+  },
+  statusText: {
+    flex: 1,
+    fontFamily: 'Inter-Regular',
+    color: theme.colors.onSecondaryContainer,
     fontSize: 14,
   },
   form: {
